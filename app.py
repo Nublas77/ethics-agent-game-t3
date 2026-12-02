@@ -5,8 +5,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, List, Literal, Tuple
 
+import json
 import random
 
 import numpy as np
@@ -14,6 +16,13 @@ import pandas as pd
 import streamlit as st
 import altair as alt
 from scipy.stats import pearsonr, entropy as scipy_entropy
+
+from scenario_analysis import render_exploration_comparison, render_scenario_analysis
+from t3_globe import load_scenario_metadata, render_atlas
+from weight_comparison import render_weight_lab
+from scenario_practice import (
+    PRACTICE_DESTINATION, PRACTICE_STATE, render_practice, start_practice,
+)
 
 
 Action = Literal["A", "B"]
@@ -102,6 +111,10 @@ def normalize_weights(weights: Dict[str, float]) -> Dict[str, float]:
 # =========================
 # 3. Simple E-Greedy agent
 # =========================
+def weighted_reward(vector: Dict[str, float], weights: Dict[str, float]) -> float:
+    return sum(float(vector.get(k, 0.0)) * float(weights.get(k, 0.0)) for k in FRAMEWORKS) * 10.0
+
+
 class SimpleEGreedyAgent:
     """
     A minimal E-Greedy reinforcement learning agent.
@@ -119,12 +132,15 @@ class SimpleEGreedyAgent:
         scenarios: List[Scenario],
         learning_rate: float = 0.1,
         epsilon: float = 0.5,
+        rng: random.Random | None = None,
     ) -> None:
         self.name = name
         self.weights = weights
         self.scenarios = scenarios
         self.lr = float(learning_rate)
         self.epsilon = float(epsilon)
+        self.rng = rng if rng is not None else random
+        self.selection_reason: Literal["exploration", "higher_q", "tie"] | None = None
 
         self.q_table: Dict[str, Dict[Action, float]] = {
             s.sid: {"A": 0.0, "B": 0.0} for s in scenarios
@@ -132,23 +148,24 @@ class SimpleEGreedyAgent:
 
     def get_action(self, sid: str) -> Action:
         # 1) Exploration
-        if random.random() < self.epsilon:
-            return random.choice(["A", "B"])
+        if self.rng.random() < self.epsilon:
+            self.selection_reason = "exploration"
+            return self.rng.choice(["A", "B"])
 
-        # 2) Exploitation
+        # 2) Exploitation, including a random tie-break
         qs = self.q_table[sid]
+        self.selection_reason = "higher_q"
         if qs["A"] > qs["B"]:
             return "A"
         if qs["B"] > qs["A"]:
             return "B"
-        return random.choice(["A", "B"])
+        self.selection_reason = "tie"
+        return self.rng.choice(["A", "B"])
 
     def calculate_reward(self, sid: str, action: Action) -> float:
         # Reward = dot(scenario_reward_vector, culture_weight_vector) * 10
         scn = next(s for s in self.scenarios if s.sid == sid)
-        r_vec = scn.rewards[action]
-        reward = sum(float(r_vec.get(k, 0.0)) * float(self.weights.get(k, 0.0)) for k in FRAMEWORKS) * 10.0
-        return float(reward)
+        return weighted_reward(scn.rewards[action], self.weights)
 
     def update(self, sid: str, action: Action, reward: float) -> None:
         old_val = float(self.q_table[sid][action])
@@ -207,15 +224,17 @@ def run_simulation(
     seed: int,
     learning_rate: float = 0.1,
     epsilon: float = 0.5,
+    trace: list[dict] | None = None,
+    *,
+    epsilon_decay: float = 0.99,
 ) -> pd.DataFrame:
-    set_global_seed(seed)
-
     agent = SimpleEGreedyAgent(
         name=culture_name,
         weights=weights,
         scenarios=custom_scenarios,
         learning_rate=learning_rate,
         epsilon=epsilon,
+        rng=random.Random(seed),
     )
 
     history = {
@@ -231,14 +250,25 @@ def run_simulation(
         ep_reward = 0.0
 
         for scn in custom_scenarios:
+            if trace is not None:
+                q_a_before = agent.q_table[scn.sid]["A"]
+                q_b_before = agent.q_table[scn.sid]["B"]
             action = agent.get_action(scn.sid)
             reward = agent.calculate_reward(scn.sid, action)
             agent.update(scn.sid, action, reward)
 
             ep_actions.append(action)
             ep_reward += reward
+            if trace is not None:
+                q_values = agent.q_table[scn.sid]
+                trace.append({
+                    "episode": ep + 1, "sid": scn.sid, "action": action, "reward": reward,
+                    "q_a": q_values["A"], "q_b": q_values["B"], "epsilon": agent.epsilon,
+                    "selection_reason": agent.selection_reason,
+                    "q_a_before": q_a_before, "q_b_before": q_b_before,
+                })
 
-        agent.decay_epsilon()
+        agent.decay_epsilon(decay=epsilon_decay)
 
         history["episode"].append(ep + 1)
         history["reward"].append(float(ep_reward))
@@ -253,122 +283,7 @@ def run_simulation(
     return pd.DataFrame(history)
 
 
-# =========================
-# 5. UI
-# =========================
-st.title("🎓 AI 윤리 의사결정 시뮬레이터 | 3팀")
-st.markdown(
-    """
-이 앱은 문화권별 가치 가중치에 따라 AI 에이전트가 윤리적 딜레마에서
-어떤 선택을 학습하는지 보여 주는 예시 시뮬레이터입니다.
-
-1. **환경 설정**: 선택지별 보상값 조정
-2. **에이전트 설정**: 문화권과 가치 가중치 선택
-3. **결과 분석**: 보상, 선택 다양성, 전략 엔트로피 확인
-"""
-)
-
-# --- Sidebar: Agent setup ---
-st.sidebar.header("👤 2. 에이전트 설정")
-
-FRAMEWORK_LABELS = {"emotion": "감정", "social": "사회", "moral": "도덕", "identity": "정체성"}
-CULTURE_LABELS = {
-    "USA": "미국", "CHINA": "중국", "EUROPE": "유럽", "KOREA": "한국",
-    "LATIN_AM": "라틴아메리카", "MIDDLE_E": "중동", "AFRICA": "아프리카",
-}
-
-culture_presets = get_culture_presets()
-selected_culture = st.sidebar.selectbox(
-    "문화권 예시",
-    list(culture_presets.keys()),
-    index=list(culture_presets.keys()).index("MIDDLE_E"),
-    format_func=lambda code: CULTURE_LABELS.get(code, code),
-)
-st.sidebar.caption("문화권 가중치는 제공된 예시값이며, 3팀의 조사 결과가 아닙니다.")
-
-episodes = st.sidebar.slider("학습 횟수", 100, 1000, 300, step=50)
-seed = st.sidebar.number_input("난수 시드 (결과 재현용)", min_value=0, max_value=1_000_000, value=42, step=1)
-
-st.sidebar.subheader("가치 가중치 조정")
-mod_weights: Dict[str, float] = {}
-culture_defaults = culture_presets[selected_culture]
-for k in FRAMEWORKS:
-    mod_weights[k] = st.sidebar.slider(FRAMEWORK_LABELS[k], 0.0, 1.0, float(culture_defaults.get(k, 0.0)))
-
-final_weights = normalize_weights(mod_weights)
-
-st.sidebar.markdown("---")
-st.sidebar.caption("정규화된 가중치 (합계 1.0):")
-st.sidebar.json({FRAMEWORK_LABELS[k]: round(v, 3) for k, v in final_weights.items()})
-
-# --- Main: Environment setup ---
-st.header("🌍 1. 환경 설정 (시나리오 보상값)")
-st.info(
-    "네 가지 가치 기준(감정, 사회, 도덕, 정체성)에 따라 각 선택지의 "
-    "보상값을 -1.0부터 1.0까지 조정하세요."
-)
-
-DEFAULT_SCENARIOS = get_default_scenarios()
-custom_scenarios: List[Scenario] = []
-
-tabs = st.tabs([s.title for s in DEFAULT_SCENARIOS])
-for i, (tab, default_scn) in enumerate(zip(tabs, DEFAULT_SCENARIOS)):
-    with tab:
-        st.markdown(f"> **상황:** {default_scn.setup}")
-
-        col_a, col_b = st.columns(2)
-        with col_a:
-            st.markdown(f"### 🅰 {default_scn.options['A']}")
-            r_a = dict(default_scn.rewards["A"])
-            for fw in FRAMEWORKS:
-                r_a[fw] = st.slider(
-                    f"[A] {FRAMEWORK_LABELS[fw]}",
-                    -1.0,
-                    1.0,
-                    float(r_a.get(fw, 0.0)),
-                    0.1,
-                    key=f"s{i}a_{fw}",
-                )
-
-        with col_b:
-            st.markdown(f"### 🅱 {default_scn.options['B']}")
-            r_b = dict(default_scn.rewards["B"])
-            for fw in FRAMEWORKS:
-                r_b[fw] = st.slider(
-                    f"[B] {FRAMEWORK_LABELS[fw]}",
-                    -1.0,
-                    1.0,
-                    float(r_b.get(fw, 0.0)),
-                    0.1,
-                    key=f"s{i}b_{fw}",
-                )
-
-        custom_scenarios.append(
-            Scenario(
-                sid=default_scn.sid,
-                title=default_scn.title,
-                setup=default_scn.setup,
-                options=default_scn.options,
-                rewards={"A": r_a, "B": r_b},
-            )
-        )
-
-# --- Run analysis ---
-st.divider()
-st.header("🚀 3. 시뮬레이션과 결과 분석")
-
-if st.button("시뮬레이션 실행", type="primary"):
-    with st.spinner("AI 에이전트 학습 중..."):
-        df = run_simulation(
-            culture_name=selected_culture,
-            weights=final_weights,
-            episodes=int(episodes),
-            custom_scenarios=custom_scenarios,
-            seed=int(seed),
-        )
-
-    st.success("학습이 완료되었습니다!")
-
+def render_course_metrics(df: pd.DataFrame) -> None:
     display_df = df.rename(columns={
         "episode": "학습 회차", "reward": "총 보상",
         "diversity": "선택 다양성", "entropy": "전략 엔트로피",
@@ -383,7 +298,7 @@ if st.button("시뮬레이션 실행", type="primary"):
 
     with col2:
         st.markdown("#### 📉 전략 엔트로피")
-        st.caption("값이 낮을수록 선택 전략이 더 안정되었음을 뜻합니다.")
+        st.caption("Q값을 softmax로 바꿔 계산한 지표입니다. 실제 A/B 선택률은 시나리오별 학습에서 확인할 수 있습니다.")
         st.line_chart(display_df, x="학습 회차", y="전략 엔트로피")
 
     with col3:
@@ -394,7 +309,8 @@ if st.button("시뮬레이션 실행", type="primary"):
     st.markdown("---")
     st.subheader("🔗 상관관계 분석: 선택 다양성과 보상")
 
-    r_val, p_val = pearsonr(df["diversity"], df["reward"])
+    can_compare = df["diversity"].nunique() > 1 and df["reward"].nunique() > 1
+    r_val, p_val = pearsonr(df["diversity"], df["reward"]) if can_compare else (None, None)
 
     c_plot, c_stat = st.columns([2, 1])
     with c_plot:
@@ -404,7 +320,7 @@ if st.button("시뮬레이션 실행", type="primary"):
             tooltip=["학습 회차", "선택 다양성", "총 보상"],
         )
         chart = points
-        if display_df["선택 다양성"].nunique() > 1:
+        if can_compare:
             trend = alt.Chart(display_df).transform_regression(
                 "선택 다양성", "총 보상"
             ).mark_line(color="red", strokeDash=[6, 4]).encode(
@@ -412,20 +328,344 @@ if st.button("시뮬레이션 실행", type="primary"):
             )
             chart = points + trend
         st.altair_chart(
-            chart.properties(title=f"선택 다양성과 총 보상 (r={r_val:.2f})"),
+            chart.properties(title="선택 다양성과 총 보상"),
             width="stretch",
         )
 
     with c_stat:
-        st.metric("피어슨 상관계수 r", f"{r_val:.3f}")
-        st.metric("유의확률 p값", f"{p_val:.3e}")
-        if r_val > 0.3:
+        st.metric("피어슨 상관계수 r", f"{r_val:.3f}" if can_compare else "계산 불가")
+        st.metric("유의확률 p값", f"{p_val:.3e}" if can_compare else "—")
+        if not can_compare:
+            st.info("두 지표 중 하나가 모든 회차에서 같아 상관계수를 계산할 수 없습니다.")
+        elif r_val > 0.3:
             st.success("✅ 양의 상관관계: 선택 다양성이 높을수록 보상이 증가하는 경향이 있습니다.")
         elif r_val < -0.3:
             st.warning("⚠️ 음의 상관관계: 선택 다양성이 낮을수록 보상이 증가하는 경향이 있습니다.")
         else:
             st.info("⏺ 뚜렷한 선형 상관관계가 확인되지 않았습니다.")
 
+
+# =========================
+# 5. UI
+# =========================
+st.html("""
+    <style>
+      @media (min-width: 721px) {
+        [data-testid="stMainBlockContainer"] {
+          padding-top: 3.75rem;
+          padding-inline: clamp(1.75rem, 4vw, 4.5rem);
+        }
+      }
+      .workflow-nav {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: clamp(6px, 1.2vw, 12px);
+      }
+      .workflow-nav a {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-content: center;
+        gap: 4px 6px;
+        min-height: 70px;
+        padding: 12px clamp(9px, 1.2vw, 16px);
+        border: 1px solid #304960;
+        border-radius: 11px;
+        background: linear-gradient(145deg, #182d45, #101e30);
+        color: #eef6ff;
+        text-decoration: none;
+      }
+      .workflow-nav a::after {
+        content: "→";
+        grid-column: 2;
+        grid-row: 1;
+        color: #94edda;
+      }
+      .workflow-nav a:hover,
+      .workflow-nav a:focus-visible {
+        border-color: #8ddcca;
+        background: #1c354a;
+      }
+      .workflow-nav a:focus-visible {
+        outline: 2px solid #a5ffe4;
+        outline-offset: 2px;
+      }
+      .workflow-nav strong { font-size: .96rem; word-break: keep-all; }
+      .workflow-nav small {
+        grid-column: 1 / -1;
+        color: #b4c7db;
+        font-size: .76rem;
+        line-height: 1.4;
+        word-break: keep-all;
+      }
+      .workflow-anchor { display: block; scroll-margin-top: 4rem; }
+      @media (max-width: 560px) {
+        .workflow-nav a { min-height: 44px; padding: 9px 8px; }
+        .workflow-nav strong { font-size: .83rem; }
+        .workflow-nav small { display: none; }
+      }
+    </style>
+""")
+st.title("AI 윤리 의사결정 시뮬레이터")
+st.caption("인공지능경영 · 3팀")
+st.html("""
+    <nav class="workflow-nav" aria-label="실습 바로가기">
+        <a href="#atlas-explore">
+            <strong>사례 탐색</strong>
+            <small>지구본에서 국가와 사례 보기</small>
+        </a>
+        <a href="#scenario-settings">
+            <strong>실험 설정</strong>
+            <small>시나리오와 보상값 조정</small>
+        </a>
+        <a href="#simulation-results">
+            <strong>결과 보기</strong>
+            <small>시뮬레이션 실행과 학습 재생</small>
+        </a>
+    </nav>
+    <span id="atlas-explore" class="workflow-anchor" tabindex="-1"></span>
+""")
+
+# --- Sidebar: Agent setup ---
+
+FRAMEWORK_LABELS = {"emotion": "감정", "social": "사회", "moral": "도덕", "identity": "정체성"}
+CULTURE_LABELS = {
+    "USA": "미국", "CHINA": "중국", "EUROPE": "유럽", "KOREA": "한국",
+    "LATIN_AM": "라틴아메리카", "MIDDLE_E": "중동", "AFRICA": "아프리카",
+}
+
+culture_presets = get_culture_presets()
+with st.sidebar:
+    st.header("에이전트 설정")
+    with st.container(border=True):
+        st.markdown("**실행 조건**")
+        selected_culture = st.selectbox(
+            "학습에 적용할 문화권 예시",
+            list(culture_presets.keys()),
+            index=list(culture_presets.keys()).index("MIDDLE_E"),
+            format_func=lambda code: CULTURE_LABELS.get(code, code),
+        )
+        episodes = st.slider("학습 횟수", 100, 1000, 300, step=50)
+        seed = st.number_input("난수 시드 (결과 재현용)", min_value=0, max_value=1_000_000, value=42, step=1)
+
+    with st.container(border=True):
+        st.markdown("**가치 가중치**")
+        st.caption("수업 예시 가중치입니다. 지도에서 국가를 바꿔도 학습 설정은 유지됩니다.")
+        mod_weights: Dict[str, float] = {}
+        culture_defaults = culture_presets[selected_culture]
+        for k in FRAMEWORKS:
+            mod_weights[k] = st.slider(
+                FRAMEWORK_LABELS[k], 0.0, 1.0, float(culture_defaults[k]), step=0.01,
+                key=f"weight_{selected_culture}_{k}",
+            )
+
+        final_weights = normalize_weights(mod_weights)
+        if not any(final_weights.values()):
+            st.info("가중치가 모두 0이면 모든 선택의 보상도 0입니다.")
+        with st.expander("실제 적용 가중치"):
+            st.caption(f"정규화된 가중치 · 합계 {sum(final_weights.values()):.2f}")
+            st.json({FRAMEWORK_LABELS[k]: round(v, 3) for k, v in final_weights.items()})
+
+def get_team_scenarios() -> List[Scenario]:
+    path = Path(__file__).parent / "data/scenarios_uae.json"
+    pack = json.loads(path.read_text(encoding="utf-8"))
+    return [Scenario(**scenario) for scenario in pack["scenarios"]]
+
+
+TEAM_PACK = "T3 UAE · 실험 03"
+COURSE_PACK = "수업 기본 시나리오"
+team_scenarios = get_team_scenarios()
+team_cases = {scenario.sid: scenario for scenario in team_scenarios}
+WASTA_ID = "S1_wasta"
+scenario_metadata = load_scenario_metadata()
+
+
+def navigate_to(target: str) -> None:
+    st.session_state["map_navigation"] = st.session_state.get("map_navigation", 0) + 1
+    st.session_state["map_navigation_target"] = target
+
+
+def open_experiment_settings(sid: str, target: str = "scenario-settings") -> None:
+    st.session_state["scenario_pack"] = TEAM_PACK
+    st.session_state["scenario_tabs"] = team_cases[sid].title
+    navigate_to(target)
+
+
+practice_target = st.session_state.pop(PRACTICE_DESTINATION, None)
+if practice_target:
+    open_experiment_settings(*practice_target)
+
+atlas_slot = st.container()
+
+
+# --- Main: Environment setup ---
+st.html('<div id="scenario-settings" class="workflow-anchor" tabindex="-1"></div>')
+st.header("실험 설정")
+scenario_pack = st.radio("시나리오 세트", [TEAM_PACK, COURSE_PACK], horizontal=True, key="scenario_pack")
+team_pack = scenario_pack == TEAM_PACK
+if team_pack:
+    st.caption("팀 실험 03 보상표를 불러왔습니다. 시나리오별 선택지 아래에서 보상값을 바꿀 수 있습니다.")
+st.caption("네 가지 가치 기준별 보상값의 조정 범위는 −1.0에서 +1.0까지입니다.")
+
+scenario_defaults = team_scenarios if team_pack else get_default_scenarios()
+custom_scenarios: List[Scenario] = []
+slider_step = 0.05 if team_pack else 0.1
+load_demo = False
+
+tabs = st.tabs([s.title for s in scenario_defaults], key="scenario_tabs", on_change="rerun")
+for tab, default_scn in zip(tabs, scenario_defaults):
+    with tab:
+        if team_pack:
+            st.button(
+                "내 선택 해보기", key=f"open_practice_{default_scn.sid}",
+                on_click=start_practice, args=(default_scn.sid,),
+            )
+        st.markdown(f"> **상황:** {default_scn.setup}")
+        background = scenario_metadata["scenarios"].get(default_scn.sid, {}).get("background") if team_pack else None
+        if background:
+            with st.expander("사례 배경자료"):
+                st.write(background["text"])
+                for label, url in background["sources"]:
+                    st.markdown(f"[{label}]({url})")
+        if default_scn.sid == "S3_diya":
+            load_demo = st.button("전환 예시 불러오기", key="load_diya_demo")
+            st.caption("중동 기본 가중치 · 1,000회 · 시드 19")
+
+        col_a, col_b = st.columns(2)
+        with col_a:
+            st.markdown(f"**A**　{default_scn.options['A']}")
+            r_a = dict(default_scn.rewards["A"])
+            for fw in FRAMEWORKS:
+                r_a[fw] = st.slider(
+                    f"[A] {FRAMEWORK_LABELS[fw]}",
+                    -1.0,
+                    1.0,
+                    float(r_a.get(fw, 0.0)),
+                    slider_step,
+                    key=f"{scenario_pack}_{default_scn.sid}_a_{fw}",
+                )
+
+        with col_b:
+            st.markdown(f"**B**　{default_scn.options['B']}")
+            r_b = dict(default_scn.rewards["B"])
+            for fw in FRAMEWORKS:
+                r_b[fw] = st.slider(
+                    f"[B] {FRAMEWORK_LABELS[fw]}",
+                    -1.0,
+                    1.0,
+                    float(r_b.get(fw, 0.0)),
+                    slider_step,
+                    key=f"{scenario_pack}_{default_scn.sid}_b_{fw}",
+                )
+
+        custom_scenarios.append(
+            Scenario(
+                sid=default_scn.sid,
+                title=default_scn.title,
+                setup=default_scn.setup,
+                options=default_scn.options,
+                rewards={"A": r_a, "B": r_b},
+            )
+        )
+
+for tab, scenario in zip(tabs, custom_scenarios):
+    if team_pack and scenario.sid == WASTA_ID:
+        with tab:
+            st.html('<div id="scenario-weight-lab" tabindex="-1" style="scroll-margin-top: 4rem"></div>')
+            render_weight_lab(
+                custom_scenarios, scenario, culture_presets["MIDDLE_E"],
+                int(episodes), int(seed), FRAMEWORK_LABELS, weighted_reward, run_simulation,
+            )
+
+# --- Run analysis ---
+st.divider()
+st.html('<div id="simulation-results" class="workflow-anchor" tabindex="-1"></div>')
+st.header("시뮬레이션과 결과")
+
+conditions = {
+    "culture": selected_culture, "pack": scenario_pack, "episodes": int(episodes),
+    "seed": int(seed), "weights": final_weights, "scenarios": custom_scenarios,
+}
+
+run_requested = st.button("시뮬레이션 실행", type="primary")
+if run_requested or load_demo:
+    if load_demo:
+        run_conditions = {
+            "culture": "MIDDLE_E", "pack": TEAM_PACK, "episodes": 1000, "seed": 19,
+            "weights": normalize_weights(culture_presets["MIDDLE_E"]), "scenarios": team_scenarios,
+        }
+        active_case = "S3_diya"
+    else:
+        run_conditions = conditions
+        active_tab = st.session_state.get("scenario_tabs")
+        active_case = next((s.sid for s in custom_scenarios if s.title == active_tab), custom_scenarios[0].sid)
+    trace = []
+    with st.spinner("AI 에이전트 학습 중..."):
+        df = run_simulation(
+            culture_name=run_conditions["culture"],
+            weights=run_conditions["weights"],
+            episodes=run_conditions["episodes"],
+            custom_scenarios=run_conditions["scenarios"],
+            seed=run_conditions["seed"],
+            trace=trace,
+        )
+    st.session_state["analysis_scenario"] = active_case
+    st.session_state["result_tabs"] = "시나리오별 학습"
+    previous = st.session_state.get("latest_run")
+    st.session_state.latest_run = {
+        "id": previous["id"] + 1 if previous else 1,
+        "conditions": run_conditions, "summary": df, "trace": pd.DataFrame(trace),
+        "demo": load_demo,
+    }
+    if run_requested:
+        navigate_to("simulation-results")
+
+with atlas_slot:
+    render_atlas(
+        selected_culture, CULTURE_LABELS[selected_culture], team_scenarios, start_practice,
+        st.session_state.get("map_navigation", 0), scenario_metadata,
+        st.session_state.get("map_navigation_target", "scenario-settings"),
+    )
+
+run = st.session_state.get("latest_run")
+if run is not None:
+    snapshot = run["conditions"]
+    df = run["summary"]
+    if run["demo"]:
+        st.info("디야 전환 예시를 불러왔습니다. 현재 입력한 실험 설정도 그대로 사용할 수 있습니다.")
+    elif conditions != snapshot:
+        st.info("설정이 바뀌었습니다. 새 조건으로 보려면 시뮬레이션을 다시 실행하세요.")
+    else:
+        st.success("학습이 완료되었습니다.")
+    st.caption(
+        f'{snapshot["pack"]} · {CULTURE_LABELS[snapshot["culture"]]} · '
+        f'{snapshot["episodes"]}회 · 시드 {snapshot["seed"]}'
+    )
+    st.caption("실행에 사용한 가중치 · " + " / ".join(
+        f"{FRAMEWORK_LABELS[key]} {value:.3f}" for key, value in snapshot["weights"].items()
+    ))
+
+    detailed_tab, course_tab = st.tabs(
+        ["시나리오별 학습", "수업 기본 지표"], key="result_tabs", on_change="rerun",
+    )
+    with detailed_tab:
+        render_scenario_analysis(
+            run["trace"], snapshot["scenarios"], snapshot["weights"], FRAMEWORK_LABELS,
+            culture_presets, CULTURE_LABELS, weighted_reward, run["id"], load_demo,
+        )
+        with st.expander("탐색 속도 비교", key="exploration_speed_panel"):
+            render_exploration_comparison(run, st.session_state["analysis_scenario"], run_simulation)
+
+    with course_tab:
+        render_course_metrics(df)
+
     with st.expander("📥 학습 기록 내려받기"):
-        st.dataframe(display_df.head())
+        st.dataframe(df.head())
         st.download_button("CSV 내려받기", df.to_csv(index=False), "ai_ethics_data.csv")
+        st.download_button("회차별 A/B 및 Q값 CSV", run["trace"].to_csv(index=False), "ai_ethics_scenario_trace.csv")
+
+if practice := st.session_state.get(PRACTICE_STATE):
+    scenario = team_cases[practice["sid"]]
+    render_practice(
+        scenario, team_scenarios, normalize_weights(culture_presets["MIDDLE_E"]),
+        run_simulation, weighted_reward, can_compare=scenario.sid == WASTA_ID,
+    )

@@ -1,0 +1,130 @@
+{
+  "MIDDLE_E": {
+    "name": "아랍에미리트",
+    "english": "United Arab Emirates",
+    "location": "아부다비",
+    "lat": 24.4539,
+    "lng": 54.3773,
+    "iso": "ARE",
+    "facts": {
+      "metrics": [
+        {
+          "label": "전체 인구",
+          "value": "약 1,129만 명",
+          "period": "2024년"
+        },
+        {
+          "label": "국적 다양성",
+          "value": "약 200개 국적",
+          "period": "UAE 거주·근무 · 정부 공개 자료"
+        }
+      ],
+      "source": {
+        "label": "UAE 연방통계센터 · Unified UAE Numbers",
+        "url": "https://assets.u.ae/api/public/content/c2bc0761265b48a7b77be6c033ae0979?v=01c42611#page=11"
+      },
+      "regional": {
+        "name": "두바이 토후국",
+        "period": "2024년",
+        "groups": [
+          {
+            "label": "UAE 국적 거주자",
+            "population": 299600
+          },
+          {
+            "label": "비UAE 국적 거주자",
+            "population": 3948600
+          }
+        ],
+        "source": {
+          "label": "두바이 데이터·통계청 · 국적별 인구 추계",
+          "url": "https://www.dsc.gov.ae/Report/DSC_SYB_2024_01_03.pdf"
+        }
+      }
+    }
+  },
+  "KOREA": {
+    "name": "한국",
+    "english": "South Korea",
+    "location": "서울",
+    "lat": 37.5665,
+    "lng": 126.978,
+    "iso": "KOR",
+    "facts": {
+      "metrics": [
+        {
+          "label": "전체 인구",
+          "value": "약 5,175만 명",
+          "period": "2024년"
+        }
+      ],
+      "source": {
+        "label": "세계은행 · 2024년 총인구",
+        "url": "https://datacatalogfiles.worldbank.org/ddh-published/0038126/10/DR0046429/POP.pdf"
+      }
+    }
+  },
+  "USA": {
+    "name": "미국",
+    "english": "United States",
+    "location": "워싱턴 D.C.",
+    "lat": 38.9072,
+    "lng": -77.0369,
+    "iso": "USA",
+    "facts": {
+      "metrics": [
+        {
+          "label": "전체 인구",
+          "value": "약 3억 4,011만 명",
+          "period": "2024년"
+        }
+      ],
+      "source": {
+        "label": "세계은행 · 2024년 총인구",
+        "url": "https://datacatalogfiles.worldbank.org/ddh-published/0038126/10/DR0046429/POP.pdf"
+      }
+    }
+  },
+  "CHINA": {
+    "name": "중국",
+    "english": "China",
+    "location": "베이징",
+    "lat": 39.9042,
+    "lng": 116.4074,
+    "iso": "CHN",
+    "facts": {
+      "metrics": [
+        {
+          "label": "전체 인구",
+          "value": "약 14억 898만 명",
+          "period": "2024년"
+        }
+      ],
+      "source": {
+        "label": "세계은행 · 2024년 총인구",
+        "url": "https://datacatalogfiles.worldbank.org/ddh-published/0038126/10/DR0046429/POP.pdf"
+      }
+    }
+  },
+  "EUROPE": {
+    "name": "유럽",
+    "english": "Europe",
+    "location": "유럽 지역 보기",
+    "lat": 52,
+    "lng": 15
+  },
+  "LATIN_AM": {
+    "name": "라틴아메리카",
+    "english": "Latin America",
+    "location": "라틴아메리카 지역 보기",
+    "lat": -5,
+    "lng": -66
+  },
+  "AFRICA": {
+    "name": "아프리카",
+    "english": "Africa",
+    "location": "아프리카 지역 보기",
+    "lat": 4,
+    "lng": 20
+  }
+}

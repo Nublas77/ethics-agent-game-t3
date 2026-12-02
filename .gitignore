@@ -42,3 +42,7 @@ logs/experiments/*.csv
 # --- Env vars ---
 .env
 .env.local
+
+# --- Globe frontend ---
+node_modules/
+!t3_globe/frontend/build/

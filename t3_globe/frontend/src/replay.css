@@ -1,0 +1,145 @@
+.replay {
+    --ink: #edf6ff;
+    --muted: #aabbcf;
+    --line: #2e465e;
+    --blue: #7abbff;
+    --orange: #ffad78;
+    --amber: #f4d285;
+    --mint: #83e7cd;
+    box-sizing: border-box;
+    display: grid;
+    gap: 13px;
+    padding: clamp(14px, 2.5vw, 26px);
+    border: 1px solid #35536d;
+    border-radius: 18px;
+    background: radial-gradient(ellipse at 25% 0%, #1d3550 0%, transparent 58%), #0b1728;
+    color: var(--ink);
+    font-family: "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+}
+.replay * { box-sizing: border-box; min-width: 0; }
+.replay-header,
+.replay-graph-header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; }
+.replay h3 { color: var(--ink); margin: 0; font-size: clamp(1.23rem, 2.4vw, 1.65rem); }
+.replay-timing { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 13px; font-size: .8rem; }
+.replay-timing span { color: var(--muted); }
+.replay-timing strong { color: var(--ink); }
+.replay-timing strong,
+.replay-count,
+.replay-option-values dd { font-variant-numeric: tabular-nums; }
+.replay-count { color: #bff4e6; font-weight: 750; }
+
+.replay-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(8px, 1.5vw, 14px); }
+.replay-option {
+    --option: var(--blue);
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    align-items: start;
+    gap: 9px;
+    padding: clamp(12px, 2vw, 19px);
+    border: 1px solid #3a5470;
+    border-radius: 13px;
+    background: #102032;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
+}
+.replay-option[data-action="B"] { --option: var(--orange); }
+.replay-option[data-selected] {
+    border-color: var(--option);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--option) 15%, #102032), #102032 76%);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--option) 34%, transparent);
+}
+.replay-option-top { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+.replay-option h4 {
+    margin: 0;
+    padding: 0;
+    font-size: 1.05rem;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    aspect-ratio: 1;
+    border-radius: 7px;
+    color: var(--option);
+    background: color-mix(in srgb, var(--option) 13%, transparent);
+}
+.replay-picked { color: var(--option); font-size: .77rem; font-weight: 750; text-align: right; }
+.replay-option-text {
+    margin: 0;
+    color: var(--ink);
+    font-size: clamp(.82rem, 1.4vw, 1rem);
+    line-height: 1.5;
+    font-weight: 650;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+}
+.replay-option-values {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 7px 14px;
+    padding-top: 9px;
+    margin: 0;
+    border-top: 1px solid #32465e;
+}
+.replay-option-values dt { color: var(--muted); font-size: .71rem; }
+.replay-option-values dd { margin: 2px 0 0; color: var(--ink); font-size: clamp(.84rem, 1.7vw, 1.1rem); font-weight: 720; }
+.replay-option-values .replay-q { white-space: nowrap; }
+.replay-option[data-selected] .replay-reward { color: var(--option); }
+.replay-decision:not([hidden]) {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 8px 11px;
+    border-left: 2px solid #527197;
+    border-radius: 0 7px 7px 0;
+    background: #0b1a2d;
+    font-size: .81rem;
+    line-height: 1.55;
+}
+.replay-decision p { margin: 0; color: var(--muted); }
+.replay-reason { color: #c9e4ff; }
+.replay-reason[data-reason="exploration"] { color: var(--amber); }
+.replay-reason[data-reason="tie"] { color: #d5cbff; }
+
+.replay-graph { padding: 11px 11px 5px; background: #081525; border: 1px solid #263c56; border-radius: 11px; }
+.replay-graph-header { margin: 0 2px 2px; font-size: .84rem; }
+.replay-legend { display: flex; gap: 3px 12px; flex-wrap: wrap; color: var(--muted); font-size: .72rem; }
+.replay-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.replay-legend span::before { content: ""; width: 12px; height: 2px; background: var(--blue); }
+.replay-legend [data-series="b"]::before { background: repeating-linear-gradient(90deg, var(--orange) 0 4px, transparent 4px 7px); }
+.replay-legend [data-series="explore"]::before,
+.replay-legend [data-series="flip"]::before { width: 6px; height: 6px; }
+.replay-legend [data-series="explore"]::before { background: var(--amber); border-radius: 50%; }
+.replay-legend [data-series="flip"]::before { background: var(--mint); transform: rotate(45deg); }
+.replay-legend span[hidden] { display: none; }
+.replay-chart { display: block; width: 100%; height: clamp(182px, 21vw, 235px); }
+.replay-chart[data-event] { cursor: pointer; }
+.replay-note { margin: 0; color: var(--muted); font-size: .77rem; line-height: 1.45; }
+.replay input[type="range"] { display: block; width: 100%; margin: 0 0 3px; accent-color: var(--mint); cursor: pointer; }
+.replay-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.replay-controls button {
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 7px 10px;
+    background: #0b1a2d;
+    color: var(--ink);
+    font: 600 .8rem system-ui, sans-serif;
+    cursor: pointer;
+}
+.replay-controls button:hover:enabled { border-color: #7995ad; }
+.replay-controls .replay-play { background: #20514c; border-color: #448e81; color: #ddfff5; }
+.replay-controls .replay-flip { color: #bcefe2; }
+.replay-controls .replay-explore { color: var(--amber); }
+.replay-controls button:disabled { opacity: .45; cursor: default; }
+.replay :focus-visible { outline: 2px solid #9df5df; outline-offset: 3px; }
+
+.replay-transition {
+    border-left: 2px solid var(--mint);
+    padding: 6px 8px;
+    background: #153632;
+    color: #e5fff8;
+    font-size: .8rem;
+    border-radius: 0 6px 6px 0;
+}
+.replay-transition p { margin: 3px 0 0; color: #bbddd6; font-variant-numeric: tabular-nums; }
+.replay-controls .replay-slow { border-color: #448e81; color: #cafff1; }
+@media (prefers-reduced-motion: reduce) { .replay-option { transition: none; } }

@@ -1,0 +1,60 @@
+<section class="replay" aria-label="학습 과정 재생">
+    <header class="replay-header">
+        <h3>학습 과정 재생</h3>
+        <div class="replay-timing">
+            <span>탐색 확률 ε <strong class="replay-epsilon"></strong></span>
+            <output class="replay-count" for="replay-position"></output>
+        </div>
+    </header>
+    <div class="replay-options">
+        <article class="replay-option" data-action="A" aria-labelledby="replay-a-title">
+            <div class="replay-option-top">
+                <h4 id="replay-a-title">A</h4>
+                <span class="replay-picked" hidden>이번 선택</span>
+            </div>
+            <p class="replay-option-text"></p>
+            <dl class="replay-option-values">
+                <div><dt>Q값</dt><dd class="replay-q"></dd></div>
+                <div><dt>받은 보상</dt><dd class="replay-reward"></dd></div>
+            </dl>
+        </article>
+        <article class="replay-option" data-action="B" aria-labelledby="replay-b-title">
+            <div class="replay-option-top">
+                <h4 id="replay-b-title">B</h4>
+                <span class="replay-picked" hidden>이번 선택</span>
+            </div>
+            <p class="replay-option-text"></p>
+            <dl class="replay-option-values">
+                <div><dt>Q값</dt><dd class="replay-q"></dd></div>
+                <div><dt>받은 보상</dt><dd class="replay-reward"></dd></div>
+            </dl>
+        </article>
+    </div>
+    <div class="replay-decision" hidden>
+        <strong class="replay-reason"></strong> <p class="replay-explanation"></p>
+    </div>
+    <div class="replay-transition" hidden>
+        <strong></strong><p></p>
+    </div>
+    <div class="replay-graph">
+        <div class="replay-graph-header">
+            <strong>Q값 타임라인</strong>
+            <div class="replay-legend">
+                <span data-series="a">Q(A)</span><span data-series="b">Q(B)</span>
+                <span data-series="explore">탐색</span><span data-series="flip">우세 전환</span>
+            </div>
+        </div>
+        <canvas class="replay-chart" aria-hidden="true"></canvas>
+        <input id="replay-position" type="range" min="1" step="1" aria-label="재생할 학습 회차">
+    </div>
+    <div class="replay-controls">
+        <button type="button" class="replay-play">▶ 전체 재생</button>
+        <button type="button" class="replay-prev" aria-label="이전 회차">−1회</button>
+        <button type="button" class="replay-next" aria-label="다음 회차">+1회</button>
+        <button type="button" class="replay-explore" hidden>다음 탐색 회차</button>
+        <button type="button" class="replay-flip" hidden></button>
+        <button type="button" class="replay-slow" hidden>전환점 앞뒤 재생</button>
+        <button type="button" class="replay-full" hidden>전체 구간 보기</button>
+    </div>
+    <p class="replay-note">Q값은 선택 직전 → 갱신 후 순서입니다. 고른 선택지의 Q값만 갱신됩니다.</p>
+</section>

@@ -26,8 +26,32 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Validate scenarios.json
-        run: python scripts/validate_scenarios.py --file data/scenarios.json --schema schemas/scenario.schema.json
+      - name: Validate course and UAE scenarios
+        run: |
+          python scripts/validate_scenarios.py --file data/scenarios.json --schema schemas/scenario.schema.json
+          python scripts/validate_scenarios.py --file data/scenarios_uae.json --schema schemas/scenario.schema.json
+
+      - name: Start Streamlit app and run the default simulation
+        run: |
+          python - <<'PY'
+          from importlib.metadata import files
+          from streamlit.testing.v1 import AppTest
+
+          assets = {str(path) for path in files("t3-globe")}
+          for component in ("globe", "replay", "weights"):
+              for extension in ("js", "css"):
+                  path = f"t3_globe/frontend/build/{component}.{extension}"
+                  assert path in assets, path
+
+          app = AppTest.from_file("app.py", default_timeout=30).run()
+          assert not app.exception, app.exception
+          run_button = next(button for button in app.button if button.label == "시뮬레이션 실행")
+          run_button.click().run()
+          assert not app.exception, app.exception
+          scenarios = next(widget for widget in app.selectbox if widget.label == "분석할 시나리오")
+          assert len(scenarios.options) == 3
+          assert any("삼촌의 침묵" in title for title in scenarios.options)
+          PY
 
       - name: App syntax check (ast.parse)
         run: |

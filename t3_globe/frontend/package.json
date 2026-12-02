@@ -1,0 +1,15 @@
+{
+  "name": "t3-ethics-globe",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "esbuild src/index.js --bundle --minify --legal-comments=linked --format=esm --target=es2022 --outfile=build/globe.js && esbuild src/replay.js src/weights.js --bundle --minify --format=esm --target=es2022 --outdir=build"
+  },
+  "type": "module",
+  "dependencies": {
+    "d3-geo": "3.1.1",
+    "globe.gl": "2.46.2"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

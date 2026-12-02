@@ -1,0 +1,103 @@
+"""A guided choice followed by a reproducible team experiment."""
+
+import pandas as pd
+import streamlit as st
+
+from scenario_analysis import q_transitions
+from t3_globe import render_replay
+
+
+PRACTICE_STATE = "scenario_practice"
+PRACTICE_DESTINATION = "scenario_practice_destination"
+CHOICE_KEY = "scenario_practice_choice"
+PRACTICE_EPISODES = 300
+PRACTICE_SEED = 42
+
+
+def start_practice(sid):
+    st.session_state.pop(CHOICE_KEY, None)
+    st.session_state[PRACTICE_STATE] = {"sid": sid, "choice": None}
+
+
+def close_practice():
+    st.session_state.pop(PRACTICE_STATE, None)
+
+
+def selected_choice():
+    st.session_state[PRACTICE_STATE]["choice"] = st.session_state[CHOICE_KEY]
+
+
+def destination(sid, target):
+    close_practice()
+    st.session_state[PRACTICE_DESTINATION] = (sid, target)
+    st.rerun()
+
+
+def render_practice(scenario, scenarios, weights, simulate, reward, *, can_compare):
+    title = scenario.title.partition(":")[0]
+    dialog = st.dialog(f"{title} · 실습 모드", width="large", on_dismiss=close_practice)
+    dialog(render_practice_content)(scenario, scenarios, weights, simulate, reward, can_compare)
+
+
+def render_practice_content(scenario, scenarios, weights, simulate, reward, can_compare):
+    state = st.session_state[PRACTICE_STATE]
+    if state["choice"] is None:
+        st.subheader("내 선택 먼저 해보기")
+        st.write(scenario.setup)
+        choice = st.radio(
+            "이 상황에서 어떤 결정을 내리겠습니까?",
+            options=list(scenario.options),
+            format_func=lambda action: f"{action} · {scenario.options[action]}",
+            index=None, key=CHOICE_KEY,
+        )
+        choose_col, settings_col = st.columns(2, width="stretch")
+        with choose_col:
+            st.button(
+                "에이전트 결과 보기", type="primary", disabled=choice is None, width="stretch",
+                on_click=selected_choice,
+            )
+        with settings_col:
+            if st.button("실험 설정 열기", width="stretch", key="practice_settings_start"):
+                destination(scenario.sid, "scenario-settings")
+        return
+
+    if "records" not in state:
+        trace = []
+        with st.spinner("에이전트 선택 기록을 계산하고 있습니다…"):
+            simulate(
+                culture_name="MIDDLE_E",
+                weights=weights,
+                episodes=PRACTICE_EPISODES,
+                custom_scenarios=scenarios,
+                seed=PRACTICE_SEED,
+                trace=trace,
+            )
+        state["records"] = pd.DataFrame([row for row in trace if row["sid"] == scenario.sid])
+
+    records = state["records"]
+    a, b = (reward(scenario.rewards[action], weights) for action in ("A", "B"))
+    tail = records.tail(PRACTICE_EPISODES // 10)
+    rate_a = tail["action"].eq("A").mean()
+    choice = state["choice"]
+    st.markdown(f"**내 선택 {choice}**　{scenario.options[choice]}")
+    st.caption(f"팀 실험 03 · 중동 기본 가중치 · {PRACTICE_EPISODES}회 · 시드 {PRACTICE_SEED}")
+    selection_col, reward_col = st.columns(2)
+    with selection_col:
+        st.metric(f"에이전트의 마지막 {len(tail)}회 선택률", f"A {rate_a:.0%} / B {1 - rate_a:.0%}")
+    with reward_col:
+        st.metric("선택당 보상", f"A {a:+.2f} / B {b:+.2f}")
+
+    with st.expander("회차별 재생"):
+        flips = q_transitions(records)["episode"].tolist()
+        render_replay(
+            f"practice-{scenario.sid}", records, flips, scenario.options, key="scenario_practice_replay",
+        )
+
+    again_col, destination_col = st.columns(2, width="stretch")
+    with again_col:
+        st.button("다시 선택하기", on_click=start_practice, args=(scenario.sid,), width="stretch")
+    with destination_col:
+        label = "가중치 비교 열기" if can_compare else "실험 설정 열기"
+        if st.button(label, width="stretch", key="practice_result_destination"):
+            target = "scenario-weight-lab" if can_compare else "scenario-settings"
+            destination(scenario.sid, target)

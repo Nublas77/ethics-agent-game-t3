@@ -1,0 +1,22 @@
+<section class="weight-lab" aria-label="와스타 가중치 비교">
+    <header class="weight-header">
+        <h3>와스타 가중치 비교</h3>
+        <p>중동 기본값의 감정 0.10과 사회 0.20을 고정하고, 도덕 가중치 일부를 정체성으로 옮깁니다.</p>
+    </header>
+    <div class="weight-input">
+        <label for="wasta-transfer">도덕에서 정체성으로 옮기는 가중치</label>
+        <output for="wasta-transfer" class="weight-moved"></output>
+        <input id="wasta-transfer" type="range" min="0" step="1" value="0">
+        <div class="weight-marks"><span>0.00</span><button type="button" class="weight-tie" hidden></button><span class="weight-max"></span></div>
+    </div>
+    <div class="weight-cards"></div>
+    <details class="weight-contributions">
+        <summary>가치 기준별 보상 기여 보기</summary>
+        <div class="weight-bars"></div>
+    </details>
+    <footer class="weight-footer">
+        <button type="button" class="weight-train">같은 시드로 학습 비교</button>
+        <small class="weight-conditions"></small>
+    </footer>
+    <div class="weight-paired" hidden aria-live="polite"></div>
+</section>
