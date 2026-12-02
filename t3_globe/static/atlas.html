@@ -1,0 +1,65 @@
+<section class="atlas" aria-label="윤리 사례 지도">
+    <div class="atlas-map-column">
+        <div class="atlas-map">
+            <div class="atlas-sky" aria-hidden="true"></div>
+            <div class="atlas-world" aria-hidden="true"></div>
+            <div class="atlas-marker-layer" role="group" aria-label="시나리오 위치"></div>
+            <div class="atlas-toolbar">
+                <div class="atlas-location-picker">
+                    <label id="atlas-place-label" for="atlas-place">조사 위치</label>
+                    <button type="button" id="atlas-place" aria-labelledby="atlas-place-label atlas-place-value"
+                        aria-haspopup="listbox" aria-expanded="false" aria-controls="atlas-place-options">
+                        <span id="atlas-place-value"></span><span class="atlas-picker-chevron" aria-hidden="true"></span>
+                    </button>
+                    <div class="atlas-picker-menu" hidden>
+                        <input type="search" class="atlas-picker-search" role="combobox" aria-label="국가 또는 지역 검색"
+                            aria-autocomplete="list" aria-expanded="false" aria-controls="atlas-place-options"
+                            placeholder="국가 또는 지역 검색" autocomplete="off" spellcheck="false">
+                        <div class="atlas-picker-options" id="atlas-place-options" role="listbox" aria-label="국가 및 지역"></div>
+                        <p class="atlas-picker-empty" role="status" hidden>검색 결과가 없습니다.</p>
+                    </div>
+                </div>
+                <small class="atlas-pick-hint">지구본에서 더블클릭해 미리보기</small>
+            </div>
+            <div class="atlas-step-zoom" role="group" aria-label="지도 확대·축소">
+                <button type="button" class="atlas-zoom-in" aria-label="지도 확대" title="지도 확대">+</button>
+                <button type="button" class="atlas-zoom-out" aria-label="지도 축소" title="지도 축소">−</button>
+            </div>
+            <div class="atlas-caption">
+                <span class="atlas-location"></span>
+                <small class="atlas-coords"></small>
+            </div>
+            <div class="atlas-preview" role="group" aria-label="지도에서 국가 선택" hidden>
+                <div class="atlas-preview-name" aria-live="polite"></div>
+                <button type="button" class="atlas-confirm-country">이 국가 선택</button>
+                <button type="button" class="atlas-cancel-preview" aria-label="미리보기 닫기">×</button>
+            </div>
+            <div class="atlas-map-footer">
+                <a href="https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/" target="_blank" rel="noopener noreferrer">지도 · Natural Earth</a>
+                <div class="atlas-map-actions">
+                    <button type="button" class="atlas-reset" title="선택한 위치로 돌아가기">위치 재설정</button>
+                    <button type="button" class="atlas-zoom" hidden>국가 확대</button>
+                </div>
+            </div>
+        </div>
+        <section class="atlas-case-list" id="atlas-case-list" aria-labelledby="atlas-case-title" hidden>
+            <header>
+                <h3 id="atlas-case-title" tabindex="-1"></h3>
+                <button type="button" class="atlas-close-cases" aria-label="시나리오 목록 닫기">×</button>
+            </header>
+            <div class="atlas-case-buttons"></div>
+        </section>
+    </div>
+    <aside class="atlas-card" aria-label="국가 정보">
+        <div class="atlas-preset"><span></span>현재 학습 프리셋 <strong></strong></div>
+        <div class="atlas-profile" aria-live="polite"></div>
+        <div class="atlas-profile-actions"></div>
+        <section class="atlas-region-box" id="atlas-region-box" aria-labelledby="atlas-region-title" hidden>
+            <header>
+                <h3 id="atlas-region-title" tabindex="-1"></h3>
+                <button type="button" class="atlas-close-region" aria-label="지역별 인구 닫기">×</button>
+            </header>
+            <div class="atlas-region-content"></div>
+        </section>
+    </aside>
+</section>

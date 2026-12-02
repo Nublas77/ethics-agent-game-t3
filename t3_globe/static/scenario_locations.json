@@ -1,0 +1,42 @@
+{
+  "places": {
+    "abu_dhabi": {
+      "country": "ARE",
+      "name": "아부다비",
+      "lat": 24.4539,
+      "lng": 54.3773,
+      "labelSide": "left"
+    },
+    "dubai": {
+      "country": "ARE",
+      "name": "두바이",
+      "lat": 25.2048,
+      "lng": 55.2708,
+      "labelSide": "right"
+    }
+  },
+  "scenarios": {
+    "S1_wasta": {
+      "location": "abu_dhabi",
+      "background": {
+        "text": "와스타(wasta)는 인간관계를 통해 중재나 도움을 얻는 관행입니다. 두바이 공공부문 연구는 채용에서 와스타가 자격 있는 지원자를 배제할 수 있다고 설명합니다. 별도 UAE 연구에서는 와스타의 효용에 대한 인식이 세대별로 달랐습니다.",
+        "sources": [
+          [
+            "두바이 공공부문 인재관리 연구 · 2021",
+            "https://eprints.glos.ac.uk/10399/"
+          ],
+          [
+            "UAE 직장 가치와 세대 차이 연구 · 2006",
+            "https://zuscholars.zu.ac.ae/works/1944/"
+          ]
+        ]
+      }
+    },
+    "S2_sns": {
+      "location": "dubai"
+    },
+    "S3_diya": {
+      "location": "abu_dhabi"
+    }
+  }
+}

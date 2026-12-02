@@ -1,0 +1,15 @@
+[project]
+name = "t3-globe"
+version = "0.1.0"
+
+[[tool.streamlit.component.components]]
+name = "atlas"
+asset_dir = "frontend/build"
+
+[[tool.streamlit.component.components]]
+name = "replay"
+asset_dir = "frontend/build"
+
+[[tool.streamlit.component.components]]
+name = "weights"
+asset_dir = "frontend/build"
