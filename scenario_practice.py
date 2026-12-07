@@ -33,39 +33,50 @@ def destination(sid, target):
     st.rerun()
 
 
+def render_case_intro(scenario, details, *, show_choices=False):
+    st.caption("당신의 역할 · 가상의 UAE 법률 상담 AI")
+    st.write(scenario.setup)
+    st.markdown(f"> **아버지의 질문**  \n> “{details['prompt']}”")
+    if show_choices:
+        for column, action in zip(st.columns(2), ("A", "B")):
+            choice = details["choices"][action]
+            with column.container(border=True):
+                st.markdown(f"**{action} · {scenario.options[action]}**")
+                st.caption(choice["principle"])
+
+
 def render_case_background(details):
-    with st.expander("사례 배경자료"):
-        for paragraph in details["background"]:
+    with st.expander("사건의 배경과 출처"):
+        for heading, paragraph in details["background"]:
+            st.markdown(f"**{heading}**")
             st.write(paragraph)
-        st.table(pd.DataFrame(details["people"], columns=["인물", "가상 설정"]))
         for label, url in details["sources"]:
             st.markdown(f"[{label}]({url})")
 
 
-def render_case_debrief(scenario, details, *, expanded=False):
-    with st.expander("선택의 결과와 토론", expanded=expanded):
-        for column, action in zip(st.columns(2), ("A", "B")):
-            response = details["choices"][action]
-            with column:
-                st.markdown(f"**{action} · {scenario.options[action].partition(' · ')[0]}**")
-                st.write(response["action"])
-                st.markdown(f"> {response['dialogue']}")
-                st.markdown("**가상 전개**")
-                st.write(response["outcome"])
+def render_case_debrief(scenario, details):
+    st.markdown("#### AI가 어떻게 답하느냐에 따라")
+    st.caption("AI 답변 예시와 가상 전개")
+    for column, action in zip(st.columns(2), ("A", "B")):
+        choice = details["choices"][action]
+        with column.container(border=True):
+            st.markdown(f"**{action} · {scenario.options[action]}**")
+            st.markdown(f"> “{choice['dialogue']}”")
+            st.write(choice["outcome"])
 
-        st.markdown("**충돌하는 가치**")
-        st.table(pd.DataFrame(details["tradeoffs"], columns=["상충 가치", "A가 지향", "B가 지향"]))
-        st.markdown("**기본 보상과 근거**")
-        rows = []
+    st.markdown("#### 함께 생각해 볼 질문")
+    st.write(details["questions"][0])
+    with st.expander("더 생각해 볼 질문"):
+        for question in details["questions"][1:]:
+            st.markdown(f"- {question}")
+
+
+def render_case_reward_rationale(scenario, details):
+    with st.expander("기본 보상값을 정한 이유"):
         for frame, label, reason_a, reason_b in details["rationales"]:
-            rows.append([
-                label, f"{scenario.rewards['A'][frame]:+.1f}", reason_a,
-                f"{scenario.rewards['B'][frame]:+.1f}", reason_b,
-            ])
-        st.table(pd.DataFrame(rows, columns=["가치 기준", "A", "A의 근거", "B", "B의 근거"]))
-        st.markdown("**토론 질문**")
-        for number, question in enumerate(details["questions"], start=1):
-            st.markdown(f"{number}. {question}")
+            st.markdown(f"**{label}**")
+            st.write(f"A {scenario.rewards['A'][frame]:+.1f} · {reason_a}")
+            st.write(f"B {scenario.rewards['B'][frame]:+.1f} · {reason_b}")
 
 
 def render_practice(scenario, scenarios, weights, simulate, reward, *, can_compare, details=None):
@@ -77,13 +88,13 @@ def render_practice(scenario, scenarios, weights, simulate, reward, *, can_compa
 def render_practice_content(scenario, scenarios, weights, simulate, reward, can_compare, details):
     state = st.session_state[PRACTICE_STATE]
     if state["choice"] is None:
-        st.subheader("내 선택 먼저 해보기")
-        st.write(scenario.setup)
         if details:
-            st.caption(details["question"])
-            render_case_background(details)
+            render_case_intro(scenario, details)
+        else:
+            st.subheader("내 선택 먼저 해보기")
+            st.write(scenario.setup)
         choice = st.radio(
-            "이 상황에서 어떤 결정을 내리겠습니까?",
+            "AI라면 어떻게 답하겠습니까?" if details else "이 상황에서 어떤 결정을 내리겠습니까?",
             options=list(scenario.options),
             format_func=lambda action: f"{action} · {scenario.options[action]}",
             index=None, key=CHOICE_KEY,
@@ -97,6 +108,8 @@ def render_practice_content(scenario, scenarios, weights, simulate, reward, can_
         with settings_col:
             if st.button("실험 설정 열기", width="stretch", key="practice_settings_start"):
                 destination(scenario.sid, "scenario-settings")
+        if details:
+            render_case_background(details)
         return
 
     if "records" not in state:
@@ -126,7 +139,8 @@ def render_practice_content(scenario, scenarios, weights, simulate, reward, can_
         st.metric("선택당 보상", f"A {a:+.2f} / B {b:+.2f}")
 
     if details:
-        render_case_debrief(scenario, details, expanded=True)
+        render_case_debrief(scenario, details)
+        render_case_reward_rationale(scenario, details)
 
     with st.expander("회차별 재생"):
         flips = q_transitions(records)["episode"].tolist()

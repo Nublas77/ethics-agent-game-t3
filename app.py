@@ -22,7 +22,8 @@ from t3_globe import load_scenario_metadata, render_atlas
 from weight_comparison import render_weight_lab
 from scenario_practice import (
     PRACTICE_DESTINATION, PRACTICE_EPISODES, PRACTICE_SEED, PRACTICE_STATE,
-    render_case_background, render_case_debrief, render_practice, start_practice,
+    render_case_background, render_case_intro, render_case_reward_rationale,
+    render_practice, start_practice,
 )
 
 
@@ -398,6 +399,7 @@ st.html("""
         line-height: 1.4;
         word-break: keep-all;
       }
+      .st-key-open_practice_S3_counsel button { color: #092727; font-weight: 650; }
       .workflow-anchor { display: block; scroll-margin-top: 4rem; }
       @media (max-width: 560px) {
         .workflow-nav a { min-height: 44px; padding: 9px 8px; }
@@ -410,13 +412,13 @@ st.title("AI 윤리 의사결정 시뮬레이터")
 st.caption("인공지능경영 · 3팀")
 st.html("""
     <nav class="workflow-nav" aria-label="실습 바로가기">
-        <a href="#atlas-explore">
-            <strong>사례 탐색</strong>
-            <small>지구본에서 국가와 사례 보기</small>
-        </a>
         <a href="#scenario-settings">
-            <strong>실험 설정</strong>
-            <small>시나리오와 보상값 조정</small>
+            <strong>메인 사례 보기</strong>
+            <small>문화가 가르친 용서, AI의 선택</small>
+        </a>
+        <a href="#atlas-explore">
+            <strong>지구본에서 사례 찾기</strong>
+            <small>사례가 일어난 곳과 국가 정보</small>
         </a>
         <a href="#simulation-results">
             <strong>결과 보기</strong>
@@ -504,13 +506,9 @@ atlas_slot = st.container()
 
 # --- Main: Environment setup ---
 st.html('<div id="scenario-settings" class="workflow-anchor" tabindex="-1"></div>')
-st.header("실험 설정")
+st.header("사례와 실험")
 scenario_pack = st.radio("시나리오 세트", [TEAM_PACK, COURSE_PACK], horizontal=True, key="scenario_pack")
 team_pack = scenario_pack == TEAM_PACK
-if team_pack:
-    st.caption("시나리오별 선택지 아래에서 기본 보상값을 조정할 수 있습니다.")
-st.caption("네 가지 가치 기준별 보상값의 조정 범위는 −1.0에서 +1.0까지입니다.")
-
 scenario_defaults = team_scenarios if team_pack else get_default_scenarios()
 display_scenarios = team_display_order if team_pack else scenario_defaults
 tab_labels = team_tab_labels if team_pack else {scenario.sid: scenario.title for scenario in scenario_defaults}
@@ -523,53 +521,60 @@ for tab, default_scn in zip(tabs, display_scenarios):
     with tab:
         if team_pack:
             st.subheader(default_scn.title.partition(" · ")[2])
-            st.button(
-                "내 선택 해보기", key=f"open_practice_{default_scn.sid}",
-                on_click=start_practice, args=(default_scn.sid,),
-            )
         if default_scn.sid == MAIN_ID:
-            st.caption(main_details["question"])
-            st.write(default_scn.setup)
-        else:
-            st.markdown(f"> **상황:** {default_scn.setup}")
-        background = scenario_metadata["scenarios"].get(default_scn.sid, {}).get("background") if team_pack else None
-        if background:
-            with st.expander("사례 배경자료"):
-                st.write(background["text"])
-                for label, url in background["sources"]:
-                    st.markdown(f"[{label}]({url})")
-        if default_scn.sid == MAIN_ID:
+            render_case_intro(default_scn, main_details, show_choices=True)
+            practice_col, replay_col = st.columns(2)
+            with practice_col:
+                st.button(
+                    "AI라면 어떻게 답할까요?", type="primary", key=f"open_practice_{default_scn.sid}",
+                    on_click=start_practice, args=(default_scn.sid,),
+                )
+            with replay_col:
+                load_demo = st.button("학습 재생 예시 불러오기", key="load_counsel_demo")
             render_case_background(main_details)
-            render_case_debrief(default_scn, main_details)
-            load_demo = st.button("학습 재생 예시 불러오기", key="load_counsel_demo")
-            st.caption(f"중동 기본 가중치 · {PRACTICE_EPISODES}회 · 시드 {PRACTICE_SEED}")
-
-        col_a, col_b = st.columns(2)
-        with col_a:
-            st.markdown(f"**A**　{default_scn.options['A']}")
-            r_a = dict(default_scn.rewards["A"])
-            for fw in FRAMEWORKS:
-                r_a[fw] = st.slider(
-                    f"[A] {FRAMEWORK_LABELS[fw]}",
-                    -1.0,
-                    1.0,
-                    float(r_a.get(fw, 0.0)),
-                    slider_step,
-                    key=f"{scenario_pack}_{default_scn.sid}_a_{fw}",
+            render_case_reward_rationale(default_scn, main_details)
+        else:
+            if team_pack:
+                st.button(
+                    "내 선택 해보기", key=f"open_practice_{default_scn.sid}",
+                    on_click=start_practice, args=(default_scn.sid,),
                 )
+            st.markdown(f"> **상황:** {default_scn.setup}")
+            background = scenario_metadata["scenarios"].get(default_scn.sid, {}).get("background") if team_pack else None
+            if background:
+                with st.expander("사례 배경자료"):
+                    st.write(background["text"])
+                    for label, url in background["sources"]:
+                        st.markdown(f"[{label}]({url})")
 
-        with col_b:
-            st.markdown(f"**B**　{default_scn.options['B']}")
-            r_b = dict(default_scn.rewards["B"])
-            for fw in FRAMEWORKS:
-                r_b[fw] = st.slider(
-                    f"[B] {FRAMEWORK_LABELS[fw]}",
-                    -1.0,
-                    1.0,
-                    float(r_b.get(fw, 0.0)),
-                    slider_step,
-                    key=f"{scenario_pack}_{default_scn.sid}_b_{fw}",
-                )
+        reward_controls = st.expander("보상값 조정") if default_scn.sid == MAIN_ID else st.container()
+        with reward_controls:
+            col_a, col_b = st.columns(2)
+            with col_a:
+                st.markdown(f"**A**　{default_scn.options['A']}")
+                r_a = dict(default_scn.rewards["A"])
+                for fw in FRAMEWORKS:
+                    r_a[fw] = st.slider(
+                        f"[A] {FRAMEWORK_LABELS[fw]}",
+                        -1.0,
+                        1.0,
+                        float(r_a.get(fw, 0.0)),
+                        slider_step,
+                        key=f"{scenario_pack}_{default_scn.sid}_a_{fw}",
+                    )
+
+            with col_b:
+                st.markdown(f"**B**　{default_scn.options['B']}")
+                r_b = dict(default_scn.rewards["B"])
+                for fw in FRAMEWORKS:
+                    r_b[fw] = st.slider(
+                        f"[B] {FRAMEWORK_LABELS[fw]}",
+                        -1.0,
+                        1.0,
+                        float(r_b.get(fw, 0.0)),
+                        slider_step,
+                        key=f"{scenario_pack}_{default_scn.sid}_b_{fw}",
+                    )
 
         custom_by_id[default_scn.sid] = Scenario(
             sid=default_scn.sid,
