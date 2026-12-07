@@ -20,6 +20,7 @@ from scipy.stats import pearsonr, entropy as scipy_entropy
 from scenario_analysis import render_exploration_comparison, render_scenario_analysis
 from t3_globe import load_scenario_metadata, render_atlas
 from weight_comparison import render_weight_lab
+from scenario_presentation import PRESENTATION_STATE, render_presentation, start_presentation
 from scenario_practice import (
     PRACTICE_DESTINATION, PRACTICE_EPISODES, PRACTICE_SEED, PRACTICE_STATE,
     render_case_background, render_case_intro, render_case_reward_rationale,
@@ -358,11 +359,6 @@ st.html("""
           padding-inline: clamp(1.75rem, 4vw, 4.5rem);
         }
       }
-      .workflow-nav {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: clamp(6px, 1.2vw, 12px);
-      }
       .workflow-nav a {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
@@ -399,10 +395,30 @@ st.html("""
         line-height: 1.4;
         word-break: keep-all;
       }
+      .st-key-open_counsel_on_home button,
       .st-key-open_practice_S3_counsel button { color: #092727; font-weight: 650; }
+      .st-key-open_counsel_on_home button { min-height: 70px; border-radius: 11px; }
+      [data-testid="stDialog"]:has(.st-key-counsel_presentation_panel) {
+        background: radial-gradient(ellipse at 50% 15%, #152b41 0%, #080f19 70%);
+      }
+      @media (min-width: 721px) {
+        [data-testid="stDialog"]:has(.st-key-counsel_presentation_panel) > div { margin-block: auto; }
+      }
+      [role="dialog"]:has(.st-key-counsel_presentation_panel) {
+        width: min(72rem, calc(100vw - 2rem)) !important;
+        max-width: none !important;
+      }
+      .st-key-counsel_presentation_panel h3 {
+        font-size: clamp(1.5rem, 3.2vw, 2.65rem);
+        line-height: 1.3;
+        word-break: keep-all;
+      }
+      .st-key-counsel_presentation_panel p { line-height: 1.65; }
+      .st-key-counsel_presentation_panel button[kind="primary"] { color: #092727; }
       .workflow-anchor { display: block; scroll-margin-top: 4rem; }
       @media (max-width: 560px) {
         .workflow-nav a { min-height: 44px; padding: 9px 8px; }
+        .st-key-open_counsel_on_home button { min-height: 44px; }
         .workflow-nav strong { font-size: .83rem; }
         .workflow-nav small { display: none; }
       }
@@ -410,23 +426,27 @@ st.html("""
 """)
 st.title("AI 윤리 의사결정 시뮬레이터")
 st.caption("인공지능경영 · 3팀")
-st.html("""
-    <nav class="workflow-nav" aria-label="실습 바로가기">
-        <a href="#scenario-settings">
-            <strong>메인 사례 보기</strong>
-            <small>문화가 가르친 용서, AI의 선택</small>
-        </a>
-        <a href="#atlas-explore">
+main_nav, globe_nav, results_nav = st.columns(3)
+with main_nav:
+    st.button(
+        "메인 사례 발표 보기", type="primary", width="stretch",
+        key="open_counsel_on_home", on_click=start_presentation,
+    )
+with globe_nav:
+    st.html("""
+        <div class="workflow-nav"><a href="#atlas-explore">
             <strong>지구본에서 사례 찾기</strong>
             <small>사례가 일어난 곳과 국가 정보</small>
-        </a>
-        <a href="#simulation-results">
+        </a></div>
+    """)
+with results_nav:
+    st.html("""
+        <div class="workflow-nav"><a href="#simulation-results">
             <strong>결과 보기</strong>
             <small>시뮬레이션 실행과 학습 재생</small>
-        </a>
-    </nav>
-    <span id="atlas-explore" class="workflow-anchor" tabindex="-1"></span>
-""")
+        </a></div>
+    """)
+st.html('<span id="atlas-explore" class="workflow-anchor" tabindex="-1"></span>')
 
 # --- Sidebar: Agent setup ---
 
@@ -526,8 +546,8 @@ for tab, default_scn in zip(tabs, display_scenarios):
             practice_col, replay_col = st.columns(2)
             with practice_col:
                 st.button(
-                    "AI라면 어떻게 답할까요?", type="primary", key=f"open_practice_{default_scn.sid}",
-                    on_click=start_practice, args=(default_scn.sid,),
+                    "발표 보기", type="primary", key=f"open_practice_{default_scn.sid}",
+                    on_click=start_presentation,
                 )
             with replay_col:
                 load_demo = st.button("학습 재생 예시 불러오기", key="load_counsel_demo")
@@ -641,9 +661,16 @@ if run_requested or load_demo:
     if run_requested:
         navigate_to("simulation-results")
 
+def open_atlas_case(sid: str) -> None:
+    if sid == MAIN_ID:
+        start_presentation()
+    else:
+        start_practice(sid)
+
+
 with atlas_slot:
     render_atlas(
-        selected_culture, CULTURE_LABELS[selected_culture], team_display_order, start_practice,
+        selected_culture, CULTURE_LABELS[selected_culture], team_display_order, open_atlas_case,
         st.session_state.get("map_navigation", 0), scenario_metadata,
         st.session_state.get("map_navigation_target", "scenario-settings"),
     )
@@ -687,7 +714,12 @@ if run is not None:
         st.download_button("회차별 A/B 및 Q값 CSV", run["trace"].to_csv(index=False), "ai_ethics_scenario_trace.csv")
 
 practice = st.session_state.get(PRACTICE_STATE)
-if practice and (scenario := team_cases.get(practice["sid"])):
+if PRESENTATION_STATE in st.session_state:
+    render_presentation(
+        team_cases[MAIN_ID], main_details, team_scenarios,
+        normalize_weights(culture_presets["MIDDLE_E"]), run_simulation, weighted_reward,
+    )
+elif practice and (scenario := team_cases.get(practice["sid"])):
     render_practice(
         scenario, team_scenarios, normalize_weights(culture_presets["MIDDLE_E"]),
         run_simulation, weighted_reward, can_compare=scenario.sid == WASTA_ID,
