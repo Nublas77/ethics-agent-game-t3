@@ -35,6 +35,7 @@ jobs:
         run: |
           python - <<'PY'
           from importlib.metadata import files
+          from math import isclose
           from streamlit.testing.v1 import AppTest
 
           assets = {str(path) for path in files("t3-globe")}
@@ -45,12 +46,22 @@ jobs:
 
           app = AppTest.from_file("app.py", default_timeout=30).run()
           assert not app.exception, app.exception
+          assert [tab.label for tab in app.tabs[:3]] == [
+              "메인 시나리오", "추가 시나리오 1", "추가 시나리오 2",
+          ]
           run_button = next(button for button in app.button if button.label == "시뮬레이션 실행")
           run_button.click().run()
           assert not app.exception, app.exception
           scenarios = next(widget for widget in app.selectbox if widget.label == "분석할 시나리오")
           assert len(scenarios.options) == 3
-          assert any("삼촌의 침묵" in title for title in scenarios.options)
+          assert scenarios.value == "S3_counsel"
+          assert "문화가 가르친 용서" in scenarios.options[0]
+          trace = app.session_state["latest_run"]["trace"]
+          main = trace.loc[trace.sid.eq("S3_counsel")]
+          assert len(main) == 300
+          for action, expected in [("A", -1.0), ("B", 2.0)]:
+              rewards = main.loc[main.action.eq(action), "reward"]
+              assert len(rewards) and all(isclose(reward, expected) for reward in rewards)
           PY
 
       - name: App syntax check (ast.parse)
