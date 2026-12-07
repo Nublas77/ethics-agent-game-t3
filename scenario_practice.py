@@ -54,7 +54,7 @@ def render_case_background(details):
             st.markdown(f"[{label}]({url})")
 
 
-def render_case_debrief(scenario, details):
+def render_case_debrief(scenario, details, *, show_more_questions=True):
     st.markdown("#### AI가 어떻게 답하느냐에 따라")
     st.caption("AI 답변 예시와 가상 전개")
     for column, action in zip(st.columns(2), ("A", "B")):
@@ -66,9 +66,10 @@ def render_case_debrief(scenario, details):
 
     st.markdown("#### 함께 생각해 볼 질문")
     st.write(details["questions"][0])
-    with st.expander("더 생각해 볼 질문"):
-        for question in details["questions"][1:]:
-            st.markdown(f"- {question}")
+    if show_more_questions:
+        with st.expander("더 생각해 볼 질문"):
+            for question in details["questions"][1:]:
+                st.markdown(f"- {question}")
 
 
 def render_case_reward_rationale(scenario, details):
