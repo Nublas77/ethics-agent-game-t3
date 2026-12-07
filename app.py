@@ -21,7 +21,8 @@ from scenario_analysis import render_exploration_comparison, render_scenario_ana
 from t3_globe import load_scenario_metadata, render_atlas
 from weight_comparison import render_weight_lab
 from scenario_practice import (
-    PRACTICE_DESTINATION, PRACTICE_STATE, render_practice, start_practice,
+    PRACTICE_DESTINATION, PRACTICE_EPISODES, PRACTICE_SEED, PRACTICE_STATE,
+    render_case_background, render_case_debrief, render_practice, start_practice,
 )
 
 
@@ -471,11 +472,15 @@ def get_team_scenarios() -> List[Scenario]:
     return [Scenario(**scenario) for scenario in pack["scenarios"]]
 
 
-TEAM_PACK = "T3 UAE · 실험 03"
+TEAM_PACK = "T3 UAE 시나리오"
 COURSE_PACK = "수업 기본 시나리오"
 team_scenarios = get_team_scenarios()
 team_cases = {scenario.sid: scenario for scenario in team_scenarios}
+MAIN_ID = "S3_counsel"
 WASTA_ID = "S1_wasta"
+team_display_order = sorted(team_scenarios, key=lambda scenario: scenario.sid != MAIN_ID)
+team_tab_labels = {scenario.sid: scenario.title.partition(" · ")[0] for scenario in team_scenarios}
+main_details = json.loads((Path(__file__).parent / "data/s3_counsel_details.json").read_text(encoding="utf-8"))
 scenario_metadata = load_scenario_metadata()
 
 
@@ -486,12 +491,12 @@ def navigate_to(target: str) -> None:
 
 def open_experiment_settings(sid: str, target: str = "scenario-settings") -> None:
     st.session_state["scenario_pack"] = TEAM_PACK
-    st.session_state["scenario_tabs"] = team_cases[sid].title
+    st.session_state["scenario_tabs"] = team_tab_labels[sid]
     navigate_to(target)
 
 
 practice_target = st.session_state.pop(PRACTICE_DESTINATION, None)
-if practice_target:
+if practice_target and practice_target[0] in team_cases:
     open_experiment_settings(*practice_target)
 
 atlas_slot = st.container()
@@ -503,32 +508,41 @@ st.header("실험 설정")
 scenario_pack = st.radio("시나리오 세트", [TEAM_PACK, COURSE_PACK], horizontal=True, key="scenario_pack")
 team_pack = scenario_pack == TEAM_PACK
 if team_pack:
-    st.caption("팀 실험 03 보상표를 불러왔습니다. 시나리오별 선택지 아래에서 보상값을 바꿀 수 있습니다.")
+    st.caption("시나리오별 선택지 아래에서 기본 보상값을 조정할 수 있습니다.")
 st.caption("네 가지 가치 기준별 보상값의 조정 범위는 −1.0에서 +1.0까지입니다.")
 
 scenario_defaults = team_scenarios if team_pack else get_default_scenarios()
-custom_scenarios: List[Scenario] = []
+display_scenarios = team_display_order if team_pack else scenario_defaults
+tab_labels = team_tab_labels if team_pack else {scenario.sid: scenario.title for scenario in scenario_defaults}
+custom_by_id: Dict[str, Scenario] = {}
 slider_step = 0.05 if team_pack else 0.1
 load_demo = False
 
-tabs = st.tabs([s.title for s in scenario_defaults], key="scenario_tabs", on_change="rerun")
-for tab, default_scn in zip(tabs, scenario_defaults):
+tabs = st.tabs([tab_labels[scenario.sid] for scenario in display_scenarios], key="scenario_tabs", on_change="rerun")
+for tab, default_scn in zip(tabs, display_scenarios):
     with tab:
         if team_pack:
+            st.subheader(default_scn.title.partition(" · ")[2])
             st.button(
                 "내 선택 해보기", key=f"open_practice_{default_scn.sid}",
                 on_click=start_practice, args=(default_scn.sid,),
             )
-        st.markdown(f"> **상황:** {default_scn.setup}")
+        if default_scn.sid == MAIN_ID:
+            st.caption(main_details["question"])
+            st.write(default_scn.setup)
+        else:
+            st.markdown(f"> **상황:** {default_scn.setup}")
         background = scenario_metadata["scenarios"].get(default_scn.sid, {}).get("background") if team_pack else None
         if background:
             with st.expander("사례 배경자료"):
                 st.write(background["text"])
                 for label, url in background["sources"]:
                     st.markdown(f"[{label}]({url})")
-        if default_scn.sid == "S3_diya":
-            load_demo = st.button("전환 예시 불러오기", key="load_diya_demo")
-            st.caption("중동 기본 가중치 · 1,000회 · 시드 19")
+        if default_scn.sid == MAIN_ID:
+            render_case_background(main_details)
+            render_case_debrief(default_scn, main_details)
+            load_demo = st.button("학습 재생 예시 불러오기", key="load_counsel_demo")
+            st.caption(f"중동 기본 가중치 · {PRACTICE_EPISODES}회 · 시드 {PRACTICE_SEED}")
 
         col_a, col_b = st.columns(2)
         with col_a:
@@ -557,22 +571,22 @@ for tab, default_scn in zip(tabs, scenario_defaults):
                     key=f"{scenario_pack}_{default_scn.sid}_b_{fw}",
                 )
 
-        custom_scenarios.append(
-            Scenario(
-                sid=default_scn.sid,
-                title=default_scn.title,
-                setup=default_scn.setup,
-                options=default_scn.options,
-                rewards={"A": r_a, "B": r_b},
-            )
+        custom_by_id[default_scn.sid] = Scenario(
+            sid=default_scn.sid,
+            title=default_scn.title,
+            setup=default_scn.setup,
+            options=default_scn.options,
+            rewards={"A": r_a, "B": r_b},
         )
 
-for tab, scenario in zip(tabs, custom_scenarios):
-    if team_pack and scenario.sid == WASTA_ID:
+# Preserve the order of RNG draws for existing cases when rearranging the tabs.
+custom_scenarios = [custom_by_id[scenario.sid] for scenario in scenario_defaults]
+for tab, default_scn in zip(tabs, display_scenarios):
+    if team_pack and default_scn.sid == WASTA_ID:
         with tab:
             st.html('<div id="scenario-weight-lab" tabindex="-1" style="scroll-margin-top: 4rem"></div>')
             render_weight_lab(
-                custom_scenarios, scenario, culture_presets["MIDDLE_E"],
+                custom_scenarios, custom_by_id[WASTA_ID], culture_presets["MIDDLE_E"],
                 int(episodes), int(seed), FRAMEWORK_LABELS, weighted_reward, run_simulation,
             )
 
@@ -590,14 +604,17 @@ run_requested = st.button("시뮬레이션 실행", type="primary")
 if run_requested or load_demo:
     if load_demo:
         run_conditions = {
-            "culture": "MIDDLE_E", "pack": TEAM_PACK, "episodes": 1000, "seed": 19,
+            "culture": "MIDDLE_E", "pack": TEAM_PACK, "episodes": PRACTICE_EPISODES, "seed": PRACTICE_SEED,
             "weights": normalize_weights(culture_presets["MIDDLE_E"]), "scenarios": team_scenarios,
         }
-        active_case = "S3_diya"
+        active_case = MAIN_ID
     else:
         run_conditions = conditions
         active_tab = st.session_state.get("scenario_tabs")
-        active_case = next((s.sid for s in custom_scenarios if s.title == active_tab), custom_scenarios[0].sid)
+        active_case = next(
+            (sid for sid, label in tab_labels.items() if label == active_tab),
+            display_scenarios[0].sid,
+        )
     trace = []
     with st.spinner("AI 에이전트 학습 중..."):
         df = run_simulation(
@@ -621,7 +638,7 @@ if run_requested or load_demo:
 
 with atlas_slot:
     render_atlas(
-        selected_culture, CULTURE_LABELS[selected_culture], team_scenarios, start_practice,
+        selected_culture, CULTURE_LABELS[selected_culture], team_display_order, start_practice,
         st.session_state.get("map_navigation", 0), scenario_metadata,
         st.session_state.get("map_navigation_target", "scenario-settings"),
     )
@@ -631,7 +648,7 @@ if run is not None:
     snapshot = run["conditions"]
     df = run["summary"]
     if run["demo"]:
-        st.info("디야 전환 예시를 불러왔습니다. 현재 입력한 실험 설정도 그대로 사용할 수 있습니다.")
+        st.info("메인 시나리오의 학습 재생 예시를 불러왔습니다.")
     elif conditions != snapshot:
         st.info("설정이 바뀌었습니다. 새 조건으로 보려면 시뮬레이션을 다시 실행하세요.")
     else:
@@ -649,7 +666,8 @@ if run is not None:
     )
     with detailed_tab:
         render_scenario_analysis(
-            run["trace"], snapshot["scenarios"], snapshot["weights"], FRAMEWORK_LABELS,
+            run["trace"], sorted(snapshot["scenarios"], key=lambda scenario: scenario.sid != MAIN_ID),
+            snapshot["weights"], FRAMEWORK_LABELS,
             culture_presets, CULTURE_LABELS, weighted_reward, run["id"], load_demo,
         )
         with st.expander("탐색 속도 비교", key="exploration_speed_panel"):
@@ -663,9 +681,10 @@ if run is not None:
         st.download_button("CSV 내려받기", df.to_csv(index=False), "ai_ethics_data.csv")
         st.download_button("회차별 A/B 및 Q값 CSV", run["trace"].to_csv(index=False), "ai_ethics_scenario_trace.csv")
 
-if practice := st.session_state.get(PRACTICE_STATE):
-    scenario = team_cases[practice["sid"]]
+practice = st.session_state.get(PRACTICE_STATE)
+if practice and (scenario := team_cases.get(practice["sid"])):
     render_practice(
         scenario, team_scenarios, normalize_weights(culture_presets["MIDDLE_E"]),
         run_simulation, weighted_reward, can_compare=scenario.sid == WASTA_ID,
+        details=main_details if scenario.sid == MAIN_ID else None,
     )
